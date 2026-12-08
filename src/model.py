@@ -25,19 +25,32 @@ CFG_KEY_DNS_RECORD_NC_MX_PREF = 'mx_pref'
 DEFAULT_DNS_TTL = 300
 
 
+def _parse_optional_int(val):
+    if val is None or val == '':
+        return None
+    if isinstance(val, bool):
+        return int(val)
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return val
+
+
 class DnsRecord:
     id = None
     name = str
     type = str
     value = str
     ttl = int
+    line = None
 
-    def __init__(self, id=None, name=None, type=None, value=None, ttl=None):
+    def __init__(self, id=None, name=None, type=None, value=None, ttl=None, line=None):
         self.id = id
         self.name = name
-        self.type = type
+        self.type = type.upper() if isinstance(type, str) else type
         self.value = value
-        self.ttl = ttl
+        self.ttl = _parse_optional_int(ttl)
+        self.line = line
 
     def __repr__(self) -> str:
         return (f"DnsRecord(id={self.id!r}, name={self.name!r}, type={self.type!r}, "
@@ -50,9 +63,11 @@ class DnsRecord:
         return self._matches(other)
 
     def _matches(self, other, bypass_ttl_check=False) -> bool:
-        return self.name == other.name and self.type == other.type \
-               and (self.value == other.value or self.type == 'CNAME'
-                    and remove_suffix(self.value, '.') == remove_suffix(other.value, '.')) \
+        same_name = (self.name or '').lower() == (other.name or '').lower()
+        same_type = (self.type or '').upper() == (other.type or '').upper()
+        return same_name and same_type \
+               and (self.value == other.value or same_type and (self.type or '').upper() == 'CNAME'
+                    and remove_suffix(self.value, '.').lower() == remove_suffix(other.value, '.').lower()) \
                and (bypass_ttl_check or self.ttl is None or other.ttl is None or self.ttl == other.ttl)
 
 
@@ -111,7 +126,7 @@ class NamecheapDnsRecord(DnsRecord):
 
     def __init__(self, id=None, name=None, type=None, value=None, ttl=None, mx_pref=None):
         super().__init__(id=id, name=name, type=type, value=value, ttl=ttl)
-        self.mx_pref = mx_pref
+        self.mx_pref = _parse_optional_int(mx_pref)
 
     def __repr__(self) -> str:
         return (f"NamecheapDnsRecord(id={self.id!r}, name={self.name!r}, type={self.type!r}, "
@@ -122,7 +137,10 @@ class NamecheapDnsRecord(DnsRecord):
                              ' mx_pref={}'.format(self.mx_pref) if self.mx_pref else '')
 
     def matches(self, other) -> bool:
-        return super().matches(other) and self.mx_pref == other.mx_pref
+        mx_match = True
+        if (self.type or '').upper() == 'MX' or (other.type or '').upper() == 'MX':
+            mx_match = self.mx_pref is None or other.mx_pref is None or self.mx_pref == other.mx_pref
+        return super().matches(other) and mx_match
 
 
 def parse_namecheap_dns_record_from_config(config: dict) -> List[NamecheapDnsRecord]:

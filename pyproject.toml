@@ -9,12 +9,17 @@ authors = [
   { name="fangwentong", email="fangwentong2012@gmail.com" },
 ]
 license = { file = "LICENSE" }
-requires-python = ">=3.7"
+requires-python = ">=3.8"
 dependencies = [
     "PyNamecheap==0.0.3",
-    "aliyun-python-sdk-alidns==2.0.6",
-    "cloudflare==2.8.15",
-    "PyYAML==6.0.1"
+    "aliyun-python-sdk-alidns>=2.0.6,<3.0",
+    "cloudflare>=2.8.15,<3.0",
+    "PyYAML>=6.0,<7.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
 ]
 
 [project.scripts]

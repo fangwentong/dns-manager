@@ -17,16 +17,25 @@ class AliyunDnsOps:
     def __init__(self, access_key_id, access_key_secret, region_id: str = 'cn-hangzhou'):
         self.clt = client.AcsClient(access_key_id, access_key_secret, region_id=region_id)
 
-    def get_domain_records(self, domain, rr, record_type) -> List[DnsRecord]:
+    def get_domain_records(self, domain, rr=None, record_type=None) -> List[DnsRecord]:
         page_no = 1
         result = []
         while True:
             res = self._get_domain_records_by_page(domain, rr, record_type, page_no)
-            result += res.get('DomainRecords').get('Record')
+            records = (res.get('DomainRecords') or {}).get('Record') or []
+            result += records
             if self.no_more(res):
                 break
             page_no = page_no + 1
-        return [self._convert_to_dns_record(record) for record in result]
+        converted = [self._convert_to_dns_record(record) for record in result]
+        # Aliyun RRKeyWord performs substring matching (e.g. 'blog' matches 'blog2'); filter strictly.
+        if rr is not None:
+            want_rr = rr.lower()
+            converted = [r for r in converted if (r.name or '').lower() == want_rr]
+        if record_type is not None:
+            want_type = record_type.upper()
+            converted = [r for r in converted if (r.type or '').upper() == want_type]
+        return converted
 
     @staticmethod
     def _convert_to_dns_record(dict_record) -> DnsRecord:
@@ -36,6 +45,7 @@ class AliyunDnsOps:
         record.type = dict_record['Type']
         record.value = dict_record['Value']
         record.ttl = dict_record['TTL']
+        record.line = dict_record.get('Line')
         return record
 
     @log_api_call
@@ -74,6 +84,10 @@ class AliyunDnsOps:
         request.set_RR(record.name)
         request.set_Type(record.type)
         request.set_Value(record.value)
+        if record.ttl is not None:
+            request.set_TTL(record.ttl)
+        if record.line:
+            request.set_Line(record.line)
         request.set_accept_format('JSON')
         return json.loads(self.clt.do_action_with_exception(request))
 
