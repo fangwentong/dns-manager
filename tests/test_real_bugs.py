@@ -154,3 +154,21 @@ def test_namecheap_string_ttl_normalization_and_no_none_mxpref():
     assert set_payload[0]["RecordType"] == "URL301"
     assert "Name" not in set_payload[0] and "Type" not in set_payload[0]
     assert set_payload[1] == {"RecordType": "A", "HostName": "www", "Address": "1.2.3.4", "TTL": "300"}
+
+
+def test_sample_config_builds_clients_without_warning_and_unknown_cmd_exits_nonzero(monkeypatch):
+    import pathlib
+    import warnings
+
+    sample_path = pathlib.Path(__file__).resolve().parents[1] / "conf" / "dns_sample.yml"
+    cfg = dns_cli.load_namecheap_conf(str(sample_path))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", PendingDeprecationWarning)
+        clients = dns_cli.build_dns_clients(cfg)
+    assert set(clients.keys()) == {"aliyun", "namecheap", "cloudflare"}
+    assert not [w for w in caught if issubclass(w.category, PendingDeprecationWarning)]
+
+    monkeypatch.setattr("sys.argv", ["dns-manager", "bogus", str(sample_path)])
+    with pytest.raises(SystemExit) as exc_info:
+        dns_cli.main()
+    assert exc_info.value.code == 1

@@ -10,7 +10,7 @@ clients:
     debug: false  # show debug log
   cloudflare:
     email: user@example.com
-    token: 00000000000000000000000000000000
+    token: "00000000000000000000000000000000"
     certtoken: "v1.0-..."
 
 
