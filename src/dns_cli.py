@@ -207,7 +207,8 @@ def main():
     elif command == 'status':
         show_online_config(cfg_path)
     else:
-        print('unknown command', command)
+        print('unknown command', command, file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == '__main__':
