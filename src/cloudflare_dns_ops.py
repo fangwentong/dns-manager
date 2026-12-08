@@ -64,7 +64,7 @@ class CloudflareDnsOps:
         params = {'name': domain}
         zones = self.cf.zones.get(params=params)
         if len(zones) == 0:
-            raise 'zone not found for domain {}'.format(domain)
+            raise RuntimeError('zone not found for domain {}'.format(domain))
         return zones[0]['id']
 
     # https://api.cloudflare.com/#dns-records-for-a-zone-create-dns-record
@@ -90,9 +90,9 @@ class CloudflareDnsOps:
         if record.id is None:
             records = self.get_domain_records(domain, CloudflareDnsRecord(name=record.name, zone_id=record.zone_id))
             if len(records) == 0:
-                raise 'record not exist for {}.{}'.format(record.name, domain)
+                raise RuntimeError('record not exist for {}.{}'.format(record.name, domain))
             if len(records) > 1:
-                raise 'multiple records for {}.{}'.format(record.name, domain)
+                raise RuntimeError('multiple records for {}.{}'.format(record.name, domain))
             record.id = records[0].id
         data = {
             'type': record.type,
@@ -114,9 +114,9 @@ class CloudflareDnsOps:
 
         records = self.get_domain_records(domain, record)
         if len(records) == 0:
-            raise 'delete failed: record {} not exist for domain {}'.format(record, domain)
+            raise RuntimeError('delete failed: record {} not exist for domain {}'.format(record, domain))
         if len(records) > 1:
-            raise 'delete failed: multiple records for {} in domain {}'.format(record, domain)
+            raise RuntimeError('delete failed: multiple records for {} in domain {}'.format(record, domain))
         return self.cf.zones.dns_records.delete(record.zone_id, records[0].id)
 
 

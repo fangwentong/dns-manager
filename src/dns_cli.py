@@ -38,7 +38,7 @@ record_parsers = {
 
 def load_namecheap_conf(path):
     with open(path) as fp:
-        return yaml.load(fp, Loader=yaml.FullLoader)
+        return yaml.safe_load(fp)
 
 
 def build_dns_clients(clients_conf) -> Mapping[str, DnsProvider]:
@@ -85,6 +85,14 @@ def load_and_update_dns_config(cfg_path):
                     print('try add record {}'.format(record.sprint_with_domain(domain)))
                     print(client.client.add_domain_record(domain, record))
                 elif not value_match_record.matches(record):
+                    # Preserve remote record id (and provider metadata like Aliyun line / Cloudflare zone_id) on update.
+                    if record.id is None:
+                        record.id = value_match_record.id
+                    if record.line is None:
+                        record.line = value_match_record.line
+                    if isinstance(record, CloudflareDnsRecord) and isinstance(value_match_record, CloudflareDnsRecord):
+                        if record.zone_id is None:
+                            record.zone_id = value_match_record.zone_id
                     print('try update record {} => {}'.format(value_match_record.sprint_with_domain(domain),
                                                               record.sprint_with_domain(domain)))
                     print(client.client.update_domain_record(domain, record))
@@ -130,24 +138,47 @@ def _print_matches_records(records, domain, rr, record_type):
         print('status now {}'.format(record.sprint_with_domain(domain)))
 
 
+_PROTECTED_RECORD_TYPES = frozenset({'NS', 'SOA'})
+_APEX_CNAME_CONFLICT_TYPES = frozenset({'A', 'AAAA', 'CNAME'})
+
+
 def has_conflict(old_record: DnsRecord, new_record: DnsRecord) -> bool:
-    if new_record.type == 'CNAME':
-        return old_record.type in ['CNAME', 'A', 'AAAA']
-    elif new_record.type in ['A', 'AAAA']:
-        return old_record.type == 'CNAME'
-    return new_record.type == old_record.type and new_record.value == old_record.value
+    old_type = (old_record.type or '').upper()
+    new_type = (new_record.type or '').upper()
+    if old_type in _PROTECTED_RECORD_TYPES:
+        return False
+    if (old_record.name or '').lower() == '@':
+        if new_type == 'CNAME':
+            return old_type in _APEX_CNAME_CONFLICT_TYPES
+        if old_type == 'CNAME':
+            return new_type in _APEX_CNAME_CONFLICT_TYPES
+        return False
+    if new_type == 'CNAME':
+        return old_type in ['CNAME', 'A', 'AAAA']
+    elif new_type in ['A', 'AAAA']:
+        return old_type == 'CNAME'
+    return new_type == old_type and new_record.value == old_record.value
 
 
 def _find_matches_records(records, rr, record_type=None) -> List[DnsRecord]:
-    return [record for record in records if record.name == rr
-            and (record_type is None or record.type == record_type)]
+    want_rr = (rr or '').lower()
+    want_type = record_type.upper() if record_type is not None else None
+    return [
+        record for record in records
+        if (record.name or '').lower() == want_rr
+        and (want_type is None or (record.type or '').upper() == want_type)
+    ]
 
 
-def _is_record_value_match_any(record: DnsRecord, record_type: str, values: List[str]):
+def _is_record_value_match_any(record: DnsRecord, record_type: str, values):
+    # Guard against passing a single string (which previously caused substring matching like '1.2.3.4' in '11.2.3.4').
+    if isinstance(values, str):
+        values = [values]
     if record.value in values:
         return True
-    if record_type == 'CNAME':
-        return any(remove_suffix(record.value, '.') == remove_suffix(value, '.') for value in values)
+    if (record_type or '').upper() == 'CNAME':
+        rec_val = remove_suffix(record.value, '.').lower()
+        return any(rec_val == remove_suffix(value, '.').lower() for value in values)
     return False
 
 
