@@ -6,7 +6,7 @@ configurations from a local file and update the DNS records on the name server.
 
 ## Install
 
-This program requires Python 3.
+This program requires Python 3.8+.
 
 
 ### From GitHub (Latest)
